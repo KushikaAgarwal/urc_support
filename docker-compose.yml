@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: urc
+      POSTGRES_PASSWORD: urc
+      POSTGRES_DB: urc
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U urc"]
+      interval: 5s
+      retries: 10
+
+  # Flowable runs the TICKET WORKFLOW only. Own database: "flowable".
+  flowable:
+    image: flowable/flowable-rest:7.0.1
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/flowable
+      SPRING_DATASOURCE_USERNAME: urc
+      SPRING_DATASOURCE_PASSWORD: urc
+      SPRING_DATASOURCE_DRIVER-CLASS-NAME: org.postgresql.Driver
+      FLOWABLE_DATABASE-SCHEMA-UPDATE: "true"
+    ports: ["8081:8080"]
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres: { condition: service_healthy }
+      flowable: { condition: service_started }
+    env_file: ./backend/.env
+    ports: ["4000:4000"]
+    volumes:
+      - ./flowable:/app/flowable:ro
+
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["5173:5173"]
+
+  mailhog:   # catches outgoing customer emails in dev -> http://localhost:8025
+    image: mailhog/mailhog
+    ports: ["1025:1025", "8025:8025"]
+
+volumes:
+  pgdata:

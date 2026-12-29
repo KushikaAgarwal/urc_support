@@ -1,0 +1,44 @@
+# Secrets: passwords, keys, mail logins
+.env
+.env.local
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Installed packages
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Backups made while editing
+*.bak
+*.before-*
+*.orig
+
+# One-time helper scripts
+apply-changes.mjs
+fix-app.mjs
+add-attachments.mjs
+owner-filter.mjs
+
+# Editor and OS files
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Database dumps and local data
+*.dump
+*.sql.gz
+pgdata/

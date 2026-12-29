@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="urc-ticket">
+
+  <process id="urcTicket" name="URC AMC Support Ticket" isExecutable="true">
+    <startEvent id="start"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="codeCheck"/>
+
+    <exclusiveGateway id="codeCheck" name="Valid URC code?" default="fNoCode"/>
+    <sequenceFlow id="fValid" sourceRef="codeCheck" targetRef="work">
+      <conditionExpression xsi:type="tFormalExpression">${hasValidUrc == true}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="fNoCode" sourceRef="codeCheck" targetRef="triage"/>
+
+    <!-- Manager HO holds code-less tickets. Variable ownerId = assignee. -->
+    <userTask id="triage" name="Triage (no valid URC code)" flowable:assignee="${ownerId}"/>
+    <boundaryEvent id="triageTimer" attachedToRef="triage" cancelActivity="false">
+      <timerEventDefinition><timeCycle>R/PT15S</timeCycle></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="fT1" sourceRef="triageTimer" targetRef="escNoCode"/>
+    <serviceTask id="escNoCode" name="Alert: no URC code" flowable:type="http">
+      <extensionElements>
+        <flowable:field name="requestMethod"><flowable:string>POST</flowable:string></flowable:field>
+        <flowable:field name="requestUrl"><flowable:expression>http://host.docker.internal:4000/internal/escalate?ticketId=${ticketId}&amp;kind=NO_CODE</flowable:expression></flowable:field>
+        <flowable:field name="requestHeaders"><flowable:expression>x-internal-key: ${internalKey}</flowable:expression></flowable:field>
+        <flowable:field name="failStatusCodes"><flowable:string>400,500</flowable:string></flowable:field>
+        <flowable:field name="ignoreException"><flowable:string>true</flowable:string></flowable:field>
+      </extensionElements>
+    </serviceTask>
+    <sequenceFlow id="fT2" sourceRef="escNoCode" targetRef="endTimerA"/>
+    <endEvent id="endTimerA"/>
+
+    <exclusiveGateway id="triageOut" default="fToWork"/>
+    <sequenceFlow id="fTr" sourceRef="triage" targetRef="triageOut"/>
+    <sequenceFlow id="fKeep" sourceRef="triageOut" targetRef="triage">
+      <conditionExpression xsi:type="tFormalExpression">${triageAction == 'keep'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="fToWork" sourceRef="triageOut" targetRef="work"/>
+
+    <!-- TSE works the ticket. workAction: resolve | again (update / reassign) -->
+    <userTask id="work" name="Work ticket" flowable:assignee="${ownerId}"/>
+    <boundaryEvent id="idleTimer" attachedToRef="work" cancelActivity="false">
+      <timerEventDefinition><timeCycle>R/PT15S</timeCycle></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="fI1" sourceRef="idleTimer" targetRef="escIdle"/>
+    <serviceTask id="escIdle" name="Alert: idle or blocked" flowable:type="http">
+      <extensionElements>
+        <flowable:field name="requestMethod"><flowable:string>POST</flowable:string></flowable:field>
+        <flowable:field name="requestUrl"><flowable:expression>http://host.docker.internal:4000/internal/escalate?ticketId=${ticketId}&amp;kind=IDLE</flowable:expression></flowable:field>
+        <flowable:field name="requestHeaders"><flowable:expression>x-internal-key: ${internalKey}</flowable:expression></flowable:field>
+        <flowable:field name="failStatusCodes"><flowable:string>400,500</flowable:string></flowable:field>
+        <flowable:field name="ignoreException"><flowable:string>true</flowable:string></flowable:field>
+      </extensionElements>
+    </serviceTask>
+    <sequenceFlow id="fI2" sourceRef="escIdle" targetRef="endTimerB"/>
+    <endEvent id="endTimerB"/>
+
+    <exclusiveGateway id="workOut" default="fAgain"/>
+    <sequenceFlow id="fW" sourceRef="work" targetRef="workOut"/>
+    <sequenceFlow id="fDone" sourceRef="workOut" targetRef="end">
+      <conditionExpression xsi:type="tFormalExpression">${workAction == 'resolve'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="fAgain" sourceRef="workOut" targetRef="work"/>
+    <endEvent id="end"/>
+  </process>
+</definitions>
